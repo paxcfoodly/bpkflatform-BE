@@ -1,0 +1,616 @@
+// ============================================================================
+// BPK Hub — Prisma Schema v1.0
+// 식품제조업 커뮤니티 & 포장장비 플랫폼
+// 설계 기준: docs/requirements.md (REQ-0104, REQ-0105)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// 1. 회원 (User) — REQ-0501~REQ-0520
+// ============================================================================
+
+/// 사용자 역할
+enum UserRole {
+  USER         // 일반 회원
+  ADMIN        // 관리자
+  SUPER_ADMIN  // 최고 관리자
+}
+
+/// 사용자 상태
+enum UserStatus {
+  PENDING    // 이메일 인증 대기
+  ACTIVE     // 활성
+  SUSPENDED  // 정지
+  WITHDRAWN  // 탈퇴
+}
+
+/// 회원 테이블
+model User {
+  id                  String       @id @default(cuid())
+  email               String       @unique
+  passwordHash        String       @map("password_hash")
+  name                String
+  phone               String?
+  companyName         String?      @map("company_name")
+  businessNumber      String?      @map("business_number")       // 사업자등록번호
+  role                UserRole     @default(USER)
+  status              UserStatus   @default(PENDING)
+  profileImageUrl     String?      @map("profile_image_url")
+
+  // 이메일 인증 (REQ-0502, REQ-0503)
+  emailVerified       Boolean      @default(false) @map("email_verified")
+  emailVerifyToken    String?      @map("email_verify_token")
+  emailVerifyExpires  DateTime?    @map("email_verify_expires")
+
+  // 비밀번호 재설정 (REQ-0507)
+  resetPasswordToken  String?      @map("reset_password_token")
+  resetPasswordExpires DateTime?   @map("reset_password_expires")
+
+  // 계정 잠금 (REQ-0508)
+  loginFailCount      Int          @default(0) @map("login_fail_count")
+  lockedUntil         DateTime?    @map("locked_until")
+
+  // 리프레시 토큰 (REQ-0505)
+  refreshToken        String?      @map("refresh_token")
+
+  // 탈퇴 사유 (REQ-1506)
+  withdrawReason      String?      @map("withdraw_reason")
+  withdrawnAt         DateTime?    @map("withdrawn_at")
+
+  // 타임스탬프
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+  lastLoginAt         DateTime?    @map("last_login_at")
+
+  // 관계
+  products            Product[]
+  posts               Post[]
+  comments            Comment[]
+  likes               Like[]
+  scraps              Scrap[]
+  inquiries           Inquiry[]
+  notifications       Notification[]
+  files               File[]
+  adminLogs           AdminLog[]
+
+  @@map("users")
+}
+
+// ============================================================================
+// 2. 카테고리 (Category) — REQ-0704, REQ-0707
+// ============================================================================
+
+/// 제품 카테고리
+model Category {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique        // URL-friendly key
+  description String?
+  imageUrl    String?    @map("image_url")
+  sortOrder   Int        @default(0) @map("sort_order")
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  // 관계
+  products    Product[]
+
+  @@map("categories")
+}
+
+// ============================================================================
+// 3. 제품/장비 (Product) — REQ-0701~REQ-0719
+// ============================================================================
+
+/// 제품 상태
+enum ProductStatus {
+  DRAFT      // 초안
+  ACTIVE     // 활성 (노출)
+  INACTIVE   // 비활성
+}
+
+/// 제품/장비 테이블
+model Product {
+  id              String        @id @default(cuid())
+  categoryId      String        @map("category_id")
+  name            String
+  slug            String        @unique
+  subtitle        String?                            // 한줄 소개
+  description     String                             // 상세 설명 (HTML/Markdown)
+  thumbnailUrl    String?       @map("thumbnail_url")
+  status          ProductStatus @default(DRAFT)
+
+  // 스펙 (REQ-0710)
+  specs           Json?                              // { "용량": "100L", "전력": "220V", ... }
+
+  // 영상 (REQ-0711)
+  videoUrl        String?       @map("video_url")    // YouTube embed URL
+
+  // 가격 정보
+  price           Decimal?      @db.Decimal(12, 0)   // 원 단위
+  priceLabel      String?       @map("price_label")  // "별도문의", "1,500만원~" 등
+
+  // AI 매칭 메타 (REQ-0705, REQ-0713)
+  aiKeywords      String[]      @map("ai_keywords")  // AI 매칭용 키워드
+
+  // 조회·정렬
+  viewCount       Int           @default(0) @map("view_count")
+  sortOrder       Int           @default(0) @map("sort_order")
+
+  // 작성자 (관리자)
+  authorId        String        @map("author_id")
+  author          User          @relation(fields: [authorId], references: [id])
+  category        Category      @relation(fields: [categoryId], references: [id])
+
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // 관계
+  images          ProductImage[]
+  inquiries       Inquiry[]
+  scraps          Scrap[]
+
+  @@index([categoryId])
+  @@index([status])
+  @@map("products")
+}
+
+/// 제품 이미지 (갤러리, REQ-0709)
+model ProductImage {
+  id          String   @id @default(cuid())
+  productId   String   @map("product_id")
+  url         String
+  altText     String?  @map("alt_text")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+// ============================================================================
+// 4. 정부 공고 (Announcement) — REQ-0901~REQ-0912
+// ============================================================================
+
+/// 공고 상태
+enum AnnouncementStatus {
+  OPEN       // 모집 중
+  CLOSED     // 마감
+  UPCOMING   // 예정
+}
+
+/// 정부 공고 테이블 (기업마당 API 연동)
+model Announcement {
+  id              String              @id @default(cuid())
+  title           String
+  sourceUrl       String              @unique @map("source_url")   // 원문 URL (중복 제거 키, REQ-0902)
+  organization    String                                            // 주관 부처/기관
+  category        String?                                           // 공고 유형
+  content         String?                                           // 공고 내용 요약
+  status          AnnouncementStatus  @default(OPEN)
+
+  // 일정
+  startDate       DateTime?           @map("start_date")
+  endDate         DateTime?           @map("end_date")             // D-Day 계산 기준 (REQ-0907)
+
+  // 수집 메타
+  collectedAt     DateTime            @default(now()) @map("collected_at")  // APScheduler 수집 시각 (REQ-0903)
+  rawData         Json?               @map("raw_data")             // 기업마당 원본 데이터
+
+  viewCount       Int                 @default(0) @map("view_count")
+
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  // 관계
+  scraps          Scrap[]
+
+  @@index([status])
+  @@index([endDate])
+  @@map("announcements")
+}
+
+// ============================================================================
+// 5. 원자재 시세 (MarketPrice) — REQ-1001~REQ-1012
+// ============================================================================
+
+/// 원자재 종류
+enum CommodityType {
+  WHEAT_FLOUR     // 소맥분
+  SUGAR           // 설탕
+  SOYBEAN_OIL     // 대두유
+  RICE            // 쌀
+  MILK            // 원유(우유)
+  EGG             // 계란
+  PORK            // 돼지고기
+  CHICKEN         // 닭고기
+}
+
+/// 원자재 시세 테이블 (KAMIS API, REQ-1001)
+model MarketPrice {
+  id              String        @id @default(cuid())
+  commodity       CommodityType
+  date            DateTime      @db.Date                // 기준 날짜
+  price           Decimal       @db.Decimal(12, 2)      // 가격 (원/kg 등)
+  unit            String                                // 단위 (kg, L, 개 등)
+  changeRate      Decimal?      @db.Decimal(8, 4) @map("change_rate")  // 등락률 (%)
+  changeAmount    Decimal?      @db.Decimal(12, 2) @map("change_amount") // 등락액
+  source          String        @default("KAMIS")       // 데이터 출처
+
+  collectedAt     DateTime      @default(now()) @map("collected_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@unique([commodity, date])
+  @@index([commodity])
+  @@index([date])
+  @@map("market_prices")
+}
+
+// ============================================================================
+// 6. 견적 & 문의 (Inquiry) — REQ-1101~REQ-1112
+// ============================================================================
+
+/// 문의 유형
+enum InquiryType {
+  QUOTE    // 견적문의
+  CONTACT  // 1:1 문의
+  AS       // A/S 신청
+}
+
+/// 문의 처리 상태 (REQ-1406)
+enum InquiryStatus {
+  RECEIVED     // 접수
+  IN_PROGRESS  // 처리중
+  COMPLETED    // 완료
+  CANCELLED    // 취소
+}
+
+/// 견적·문의 테이블
+model Inquiry {
+  id                String        @id @default(cuid())
+  type              InquiryType
+  status            InquiryStatus @default(RECEIVED)
+
+  // 문의자 정보 (비로그인도 가능)
+  userId            String?       @map("user_id")
+  name              String
+  email             String
+  phone             String
+  companyName       String?       @map("company_name")
+
+  // 견적 전용 (REQ-1107: productId 자동선택)
+  productId         String?       @map("product_id")
+
+  // 문의 내용
+  title             String
+  content           String
+  privacyAgreed     Boolean       @default(false) @map("privacy_agreed")  // REQ-1110
+
+  // A/S 전용 필드
+  equipmentModel    String?       @map("equipment_model")
+  purchaseDate      DateTime?     @map("purchase_date")
+
+  // 관리자 메모
+  adminNote         String?       @map("admin_note")
+  processedAt       DateTime?     @map("processed_at")
+  processedBy       String?       @map("processed_by")
+
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  // 관계
+  user              User?         @relation(fields: [userId], references: [id])
+  product           Product?      @relation(fields: [productId], references: [id])
+  files             File[]
+
+  @@index([type])
+  @@index([status])
+  @@index([userId])
+  @@map("inquiries")
+}
+
+// ============================================================================
+// 7. 커뮤니티 게시판 (Post, Comment, Like) — REQ-1301~REQ-1312
+// ============================================================================
+
+/// 게시판 유형
+enum BoardType {
+  FREE       // 자유게시판
+  QUESTION   // 질문게시판
+  INFO       // 정보공유
+  JOB        // 구인구직
+}
+
+/// 게시글 상태
+enum PostStatus {
+  ACTIVE     // 정상
+  HIDDEN     // 숨김 (블라인드, REQ-1409)
+  DELETED    // 삭제
+}
+
+/// 게시글 테이블
+model Post {
+  id            String     @id @default(cuid())
+  boardType     BoardType  @map("board_type")
+  title         String
+  content       String                            // HTML/Markdown
+  status        PostStatus @default(ACTIVE)
+  isPinned      Boolean    @default(false) @map("is_pinned")  // 공지 고정
+
+  authorId      String     @map("author_id")
+  author        User       @relation(fields: [authorId], references: [id])
+
+  viewCount     Int        @default(0) @map("view_count")
+  likeCount     Int        @default(0) @map("like_count")     // 역정규화
+  commentCount  Int        @default(0) @map("comment_count")  // 역정규화
+
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  // 관계
+  comments      Comment[]
+  likes         Like[]
+  scraps        Scrap[]
+  files         File[]
+
+  @@index([boardType, status])
+  @@index([authorId])
+  @@index([createdAt])
+  @@map("posts")
+}
+
+/// 댓글 테이블 (REQ-1302, REQ-1303: 대댓글 1depth)
+model Comment {
+  id            String   @id @default(cuid())
+  content       String
+  postId        String   @map("post_id")
+  authorId      String   @map("author_id")
+  parentId      String?  @map("parent_id")         // 대댓글 (1depth, REQ-1303)
+
+  isDeleted     Boolean  @default(false) @map("is_deleted")
+
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  post          Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author        User     @relation(fields: [authorId], references: [id])
+  parent        Comment? @relation("CommentReplies", fields: [parentId], references: [id])
+  replies       Comment[] @relation("CommentReplies")
+
+  @@index([postId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+/// 좋아요 테이블 (REQ-1304: 토글)
+model Like {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  postId    String   @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id])
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@map("likes")
+}
+
+// ============================================================================
+// 8. 스크랩 (Scrap) — REQ-0906, REQ-1501
+// ============================================================================
+
+/// 스크랩 대상 유형
+enum ScrapTargetType {
+  ANNOUNCEMENT  // 공고 스크랩
+  PRODUCT       // 제품 스크랩
+  POST          // 게시글 스크랩 (REQ-1312)
+}
+
+/// 스크랩 테이블
+model Scrap {
+  id              String          @id @default(cuid())
+  userId          String          @map("user_id")
+  targetType      ScrapTargetType @map("target_type")
+
+  // 다형성 참조 (하나만 채워짐)
+  announcementId  String?         @map("announcement_id")
+  productId       String?         @map("product_id")
+  postId          String?         @map("post_id")
+
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  user            User            @relation(fields: [userId], references: [id])
+  announcement    Announcement?   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  product         Product?        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  post            Post?           @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, announcementId])
+  @@unique([userId, targetType, productId])
+  @@unique([userId, targetType, postId])
+  @@index([userId])
+  @@map("scraps")
+}
+
+// ============================================================================
+// 9. 알림 (Notification) — REQ-1503, REQ-1509
+// ============================================================================
+
+/// 알림 유형
+enum NotificationType {
+  ANNOUNCEMENT_NEW     // 새 공고
+  INQUIRY_STATUS       // 문의 상태 변경
+  COMMENT_REPLY        // 댓글 알림
+  SYSTEM               // 시스템 알림
+  PRICE_ALERT          // 시세 알림 (REQ-1011)
+}
+
+/// 알림 테이블
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String           @map("user_id")
+  type        NotificationType
+  title       String
+  message     String
+  linkUrl     String?          @map("link_url")    // 클릭 시 이동 URL
+  isRead      Boolean          @default(false) @map("is_read")
+
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+/// 알림 설정 (REQ-1503)
+model NotificationSetting {
+  id                    String   @id @default(cuid())
+  userId                String   @unique @map("user_id")
+  emailNotification     Boolean  @default(true) @map("email_notification")
+  announcementAlert     Boolean  @default(true) @map("announcement_alert")
+  priceAlert            Boolean  @default(false) @map("price_alert")
+  commentReplyAlert     Boolean  @default(true) @map("comment_reply_alert")
+  inquiryStatusAlert    Boolean  @default(true) @map("inquiry_status_alert")
+
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_settings")
+}
+
+// ============================================================================
+// 10. HACCP 인증기관 (HaccpInstitution) — REQ-1201~REQ-1206
+// ============================================================================
+
+/// HACCP 인증기관 테이블
+model HaccpInstitution {
+  id          String   @id @default(cuid())
+  name        String                               // 기관명
+  address     String?                              // 주소
+  phone       String?                              // 전화번호
+  fax         String?                              // 팩스
+  email       String?                              // 이메일
+  website     String?                              // 홈페이지
+  region      String?                              // 지역 (필터용)
+  category    String?                              // 인증 분야
+  description String?                              // 설명
+
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([region])
+  @@map("haccp_institutions")
+}
+
+// ============================================================================
+// 11. 뉴스 & 공지 (News) — REQ-1605~REQ-1607, REQ-1407
+// ============================================================================
+
+/// 뉴스/공지 유형
+enum NewsType {
+  NEWS    // 뉴스
+  NOTICE  // 공지사항
+}
+
+/// 뉴스·공지 테이블
+model News {
+  id            String    @id @default(cuid())
+  type          NewsType
+  title         String
+  content       String                         // HTML/Markdown
+  summary       String?                        // 목록 미리보기
+  thumbnailUrl  String?   @map("thumbnail_url")
+  isPublished   Boolean   @default(false) @map("is_published")
+  isPinned      Boolean   @default(false) @map("is_pinned")
+
+  authorId      String?   @map("author_id")    // 관리자 ID
+  viewCount     Int       @default(0) @map("view_count")
+
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // 관계
+  files         File[]
+
+  @@index([type, isPublished])
+  @@index([createdAt])
+  @@map("news")
+}
+
+// ============================================================================
+// 12. 파일 첨부 (File) — REQ-1601~REQ-1604
+// ============================================================================
+
+/// 파일 대상 유형
+enum FileTargetType {
+  INQUIRY   // 문의 첨부파일
+  POST      // 게시글 첨부파일
+  NEWS      // 뉴스·공지 첨부파일
+  PRODUCT   // 제품 관련 파일
+}
+
+/// 파일 첨부 테이블 (Cloudflare R2/S3, REQ-1601)
+model File {
+  id            String         @id @default(cuid())
+  targetType    FileTargetType @map("target_type")
+  originalName  String         @map("original_name")
+  storedName    String         @map("stored_name")     // R2 key
+  mimeType      String         @map("mime_type")
+  size          Int                                    // bytes (REQ-1604: 이미지 10MB, 문서 20MB)
+  url           String                                 // CDN URL (REQ-1603)
+
+  // 다형성 참조 (하나만 채워짐)
+  inquiryId     String?        @map("inquiry_id")
+  postId        String?        @map("post_id")
+  newsId        String?        @map("news_id")
+
+  uploaderId    String         @map("uploader_id")
+  uploader      User           @relation(fields: [uploaderId], references: [id])
+
+  inquiry       Inquiry?       @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  post          Post?          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  news          News?          @relation(fields: [newsId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime       @default(now()) @map("created_at")
+
+  @@index([targetType, inquiryId])
+  @@index([targetType, postId])
+  @@index([targetType, newsId])
+  @@map("files")
+}
+
+// ============================================================================
+// 13. 관리자 활동 로그 (AdminLog) — REQ-1411
+// ============================================================================
+
+/// 관리자 활동 로그
+model AdminLog {
+  id          String   @id @default(cuid())
+  adminId     String   @map("admin_id")
+  action      String                           // "CREATE_PRODUCT", "UPDATE_INQUIRY_STATUS", etc.
+  targetType  String?  @map("target_type")     // "Product", "Inquiry", etc.
+  targetId    String?  @map("target_id")
+  detail      Json?                            // 변경 내용 (before/after)
+  ipAddress   String?  @map("ip_address")
+
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  admin       User     @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([createdAt])
+  @@map("admin_logs")
+}

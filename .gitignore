@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+venv/
+.venv/
+
+# Testing / Linting
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Environment (시크릿 포함)
+.env
+.env.*
+!.env.example
+
+# SQLite DB (개발 DB + AI 장비 원본 — 민감 데이터 포함)
+*.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Alembic
+alembic/versions/__pycache__/
+
+# Node (legacy)
+node_modules/
+
+# Prisma (reference only)
+/generated/prisma
+
+# OS
+.DS_Store
+Thumbs.db
+
+# AI tool caches
+.omc/

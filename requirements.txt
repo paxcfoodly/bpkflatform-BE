@@ -1,0 +1,42 @@
+# FastAPI + Server
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+python-multipart==0.0.20
+
+# Database
+sqlalchemy[asyncio]==2.0.40
+asyncpg==0.30.0
+alembic==1.15.2
+greenlet==3.2.1
+
+# Auth
+PyJWT>=2.9.0,<3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.3.0
+
+# Validation / Settings
+pydantic==2.11.1
+pydantic-settings==2.8.1
+python-dotenv==1.1.0
+email-validator==2.2.0
+
+# CORS / Rate Limiting
+slowapi==0.1.9
+
+# Email
+resend==2.7.0
+
+# Scheduler
+apscheduler==3.11.0
+
+# AI / Vision
+google-genai>=1.0.0
+httpx==0.28.1
+
+# Storage (S3 / Cloudflare R2)
+boto3==1.38.13
+
+# Monitoring
+
+# Utilities
+python-dateutil==2.9.0.post0

@@ -1,0 +1,16 @@
+# .dockerignore — keep image lean
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env.*
+.git/
+.gitignore
+venv/
+.venv/
+tests/
+*.md
+.vscode/
+.idea/
+prisma/
+alembic/versions/__pycache__/
